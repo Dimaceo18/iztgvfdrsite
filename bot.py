@@ -24,7 +24,7 @@ load_dotenv()
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
-BOT_VERSION = 'AUTONEWS-2.2'
+BOT_VERSION = 'AUTONEWS-2.4'
 
 # Конфигурация
 TELEGRAM_TOKEN = os.getenv('TELEGRAM_TOKEN')
@@ -332,110 +332,106 @@ TELEGRAM_REWRITE_PROMPT = """Перепиши этот текст для Telegra
 
 Текст для переписывания:"""
 
-# Словарь смайликов по тематикам
-EMOJI_CATEGORIES = {
-    "политика": "🏛️",
-    "власть": "🏛️",
-    "правительство": "🏛️",
-    "президент": "👤",
-    "выборы": "🗳️",
-    "закон": "⚖️",
-    "суд": "⚖️",
-    "деньги": "💰",
-    "финансы": "💰",
-    "экономика": "📊",
-    "бюджет": "💰",
-    "цена": "💲",
-    "курс": "💱",
-    "происшествие": "🚨",
-    "авария": "🚗💥",
-    "дтп": "🚗💥",
-    "пожар": "🔥",
-    "взрыв": "💥",
-    "чп": "⚠️",
-    "город": "🏙️",
-    "стройка": "🏗️",
-    "ремонт": "🔨",
-    "дорога": "🛣️",
-    "транспорт": "🚌",
-    "метро": "🚇",
-    "здоровье": "💊",
-    "медицина": "🏥",
-    "больница": "🏥",
-    "спорт": "⚽",
-    "футбол": "⚽",
-    "хоккей": "🏒",
-    "теннис": "🎾",
-    "бокс": "🥊",
-    "культура": "🎭",
-    "искусство": "🎨",
-    "выставка": "🖼️",
-    "музей": "🏛️",
-    "театр": "🎭",
-    "кино": "🎬",
-    "концерт": "🎵",
-    "фестиваль": "🎪",
-    "школа": "🏫",
-    "университет": "🎓",
-    "образование": "📚",
-    "наука": "🔬",
-    "технологии": "💻",
-    "интернет": "🌐",
-    "погода": "🌤️",
-    "дождь": "🌧️",
-    "снег": "❄️",
-    "солнце": "☀️",
-    "новость": "📰",
-    "событие": "📅",
-    "выходной": "🎉",
-    "праздник": "🎊",
+# Тематики для одного уместного эмодзи. DeepSeek выбирает идентификатор, а не произвольный символ.
+EMOJI_TOPICS = {
+    'fire': ('🔥', 'пожар, возгорание, задымление', r'\b(?:пожар\w*|возгоран\w*|загорел\w*|сгорел\w*|дым\w*)\b'),
+    'crash': ('🚨', 'ДТП, столкновение транспорта, авария на дороге', r'\b(?:дтп|столкнул\w*|наезд\w*|сбил\w*|перевернул\w*|дорожн\w+ авар\w*)\b'),
+    'police': ('🚔', 'полиция, криминал, задержание, розыск', r'\b(?:милици\w*|полиц\w*|задержан\w*|задержал\w*|краж\w*|украл\w*|розыск\w*|мошеннич\w*)\b'),
+    'emergency': ('⚠️', 'ЧП, спасение, необычная аварийная ситуация', r'\b(?:чп|происшеств\w*|авари\w*|спасател\w*|эвакуац\w*|обруш\w*)\b'),
+    'court': ('⚖️', 'суд, приговор, закон, правовые изменения', r'\b(?:суд|суда|суде|судебн\w*|приговор\w*|законопроект\w*|закон(?:а|у|ом|е|ы|ов|ам|ами|ах|одатель\w*)?)\b'),
+    'government': ('🏛️', 'политика, решения властей, госуправление', r'\b(?:правительств\w*|президент\w*|министерств\w*|депутат\w*|власт\w*|выбор(?:ы|ов|ах|ами))\b'),
+    'bus': ('🚌', 'автобусы, троллейбусы, трамваи, общественный транспорт', r'\b(?:автобус\w*|троллейбус\w*|трамва\w*|маршрут\w*|остановк\w*)\b'),
+    'metro': ('🚇', 'метро', r'\b(?:метро|метрополитен\w*)\b'),
+    'rail': ('🚆', 'поезда, железная дорога', r'\b(?:поезд(?:а|у|ом|е|ов|ам|ами|ах|ы)?|железнодорож\w*|электричк\w*|вокзал\w*)\b'),
+    'air': ('✈️', 'авиация, авиарейсы, аэропорт', r'\b(?:самолет\w*|аэропорт\w*|авиарейс\w*|авиакомпан\w*|перелет\w*)\b'),
+    'traffic': ('🚧', 'перекрытие улиц, дорожные работы, ремонт дороги', r'\b(?:перекры\w*|дорожн\w+ работ\w*|ремонт\w* дорог\w*|огранич\w+ движен\w*)\b'),
+    'car': ('🚗', 'автомобили, парковки, авто', r'\b(?:автомобил\w*|парковк\w*|машин\w*|авторын\w*)\b'),
+    'building': ('🏗️', 'строительство, недвижимость, реконструкция', r'\b(?:строительств\w*|новостро\w*|жил\w+ комплекс\w*|реконструкц\w*|застрой\w*)\b'),
+    'water': ('🚰', 'водоснабжение, отключение воды, коммунальная авария', r'\b(?:водоснабж\w*|водопровод\w*|отключ\w+ вод\w*|без вод\w*)\b'),
+    'power': ('💡', 'электричество, отопление, коммунальные услуги', r'\b(?:электроснабж\w*|электричеств\w*|отоплен\w*|отключ\w+ свет\w*)\b'),
+    'weather': ('🌦️', 'прогноз погоды, температура, ветер', r'\b(?:погод\w*|синоптик\w*|прогноз\w*|температур\w*|ветер|ветра|замороз\w*)\b'),
+    'snow': ('❄️', 'снег, метель, гололёд', r'\b(?:снег\w*|снегопад\w*|метел\w*|гололед\w*)\b'),
+    'rain': ('🌧️', 'дождь, ливень, гроза', r'\b(?:дожд\w*|ливн\w*|гроз\w*)\b'),
+    'health': ('🏥', 'здоровье, медицина, больницы', r'\b(?:больниц\w*|поликлиник\w*|медицин\w*|врач\w*|заболеван\w*|здоров\w*)\b'),
+    'education': ('🎓', 'школы, университеты, обучение', r'\b(?:школ\w*|университет\w*|ученик\w*|студент\w*|образован\w*)\b'),
+    'jobs': ('💼', 'вакансии, трудоустройство, работа', r'\b(?:ваканси\w*|трудоустр\w*|работодател\w*|сотрудник\w+ ищ\w*)\b'),
+    'money': ('💰', 'зарплаты, цены, пенсии, деньги, экономика', r'\b(?:зарплат\w*|пенси\w*|цен(?:а|ы|у|ой|е|ам|ами|ах|ник\w*|ов\w*)|подорож\w*|пособи\w*|бюджет\w*|экономик\w*)\b'),
+    'shopping': ('🛍️', 'магазины, покупки, распродажи, открытие торговой точки', r'\b(?:магазин\w*|распродаж\w*|скидк\w*|торгов\w+ центр\w*|покупк\w*)\b'),
+    'food': ('🍽️', 'рестораны, кафе, еда, гастрономия', r'\b(?:ресторан\w*|кафе|блюд\w*|кулинар\w*|гастроном\w*|пицц\w*|бургер\w*)\b'),
+    'concert': ('🎵', 'концерты, музыка, музыкальные выступления', r'\b(?:концерт\w*|оркестр\w*|музык\w*|певец|певиц\w*)\b'),
+    'theatre': ('🎭', 'театр, спектакли, сценическое искусство', r'\b(?:театр\w*|спектакл\w*|постановк\w*)\b'),
+    'film': ('🎬', 'кино, фильмы, съёмки', r'\b(?:кино\w*|фильм\w*|съемк\w*)\b'),
+    'exhibition': ('🖼️', 'выставка, музей, искусство', r'\b(?:выставк\w*|музей\w*|экспозиц\w*|галере\w*)\b'),
+    'festival': ('🎪', 'фестиваль, ярмарка, массовое мероприятие', r'\b(?:фестивал\w*|ярмарк\w*)\b'),
+    'holiday': ('🎉', 'праздник, праздничное мероприятие', r'\b(?:праздник\w*|празднич\w*|новогод\w*)\b'),
+    'christmas': ('🎄', 'Новый год, Рождество, ёлки', r'\b(?:рождеств\w*|елк\w*|новый год|нового года)\b'),
+    'football': ('⚽', 'футбол', r'\b(?:футбол\w*)\b'),
+    'hockey': ('🏒', 'хоккей', r'\b(?:хокке\w*)\b'),
+    'sport': ('🏅', 'спорт, соревнования, спортивные достижения', r'\b(?:спорт\w*|соревнован\w*|чемпионат\w*|медал\w*)\b'),
+    'animal': ('🐾', 'животные, питомцы, зоопарк', r'\b(?:животн\w*|собак\w*|кошк\w*|кот(?:ы|а|у|ом|е|ов|ам|ами|ах|ик\w*|енок|ята|ят)?|зоопарк\w*|питом\w*)\b'),
+    'nature': ('🌳', 'природа, парк, озеленение, экология', r'\b(?:озеленен\w*|экологи\w*|заповедн\w*|высад\w+ дерев\w*|парк(?:а|у|ом|е|ов|ам|ами|ах|и)?)\b'),
+    'tech': ('💻', 'технологии, связь, интернет, смартфоны', r'\b(?:интернет\w*|смартфон\w*|технолог\w*|iphone|приложени\w*)\b'),
+    'charity': ('🤝', 'помощь людям, благотворительность, волонтёры', r'\b(?:благотвор\w*|волонтер\w*|пожертвован\w*)\b'),
+    'gift': ('🎁', 'подарки, розыгрыши, конкурсы, подарок', r'\b(?:розыгрыш\w*|подар\w*|выигра\w*|приз\w*)\b'),
+    'city': ('🏙️', 'городские пространства и благоустройство', r'\b(?:благоустрой\w*|городск\w+ пространств\w*|сквер\w*)\b'),
+    'general': ('📰', 'другая или неоднозначная новость', '')
 }
 
-def get_emoji_for_text(text):
-    """Определяет подходящий смайлик для текста новости"""
+
+def emoji_topic_fallback(title, content):
+    title = title.casefold().replace('ё', 'е')
+    body = content.casefold().replace('ё', 'е')
+    scores = {}
+    for key, (_emoji, _, pattern) in EMOJI_TOPICS.items():
+        if not pattern:
+            continue
+        # Заголовок важнее случайных упоминаний в тексте. Считаются только целые слова/основы.
+        headline_hits = len(re.findall(pattern, title))
+        body_hits = len(re.findall(pattern, body))
+        # Явное событие в заголовке важнее объекта или места: ДТП на автобусе, концерт в музее.
+        event_bonus = {'fire': 6, 'crash': 6, 'gift': 5, 'concert': 4, 'police': 3, 'court': 3}.get(key, 0)
+        scores[key] = min(headline_hits, 3) * 10 + min(body_hits, 5) + (event_bonus if headline_hits else 0)
+    ranked = sorted(scores.items(), key=lambda item: item[1], reverse=True)
+    if ranked and ranked[0][1] > 0 and (len(ranked) == 1 or ranked[0][1] > ranked[1][1]):
+        return ranked[0][0]
+    return 'general'
+
+
+def get_emoji_for_text(text, title=None):
+    """ИИ классифицирует главный сюжет по закрытому справочнику. Не выбираем первое случайное слово."""
+    body = html.unescape(re.sub(r'<[^>]*>', ' ', str(text or '')))
+    headline = html.unescape(re.sub(r'<[^>]*>', ' ', str(title or '')))
+    if not headline:
+        headline = body.split('\n', 1)[0][:160]
     try:
-        text_lower = text.lower()
-        found_emojis = []
-        for keyword, emoji in EMOJI_CATEGORIES.items():
-            if keyword in text_lower:
-                found_emojis.append(emoji)
-                logger.info(f"🔍 Найдено ключевое слово '{keyword}' -> смайлик {emoji}")
-        
-        if found_emojis:
-            return found_emojis[0]
-        
-        logger.info("🤖 Использую ИИ для определения смайлика")
-        emoji_prompt = f"""Определи один подходящий смайлик (эмодзи) для этой новости. Ответь только смайликом, без пояснений.
-
-Текст новости:
-{text[:500]}"""
-
-        response = requests.post(
-            DEEPSEEK_API_URL,
-            headers={"Authorization": f"Bearer {DEEPSEEK_API_KEY}", "Content-Type": "application/json"},
-            json={
-                "model": "deepseek-chat",
-                "messages": [
-                    {"role": "system", "content": "Ты помощник. Определи один подходящий смайлик для текста. Ответь только смайликом."},
-                    {"role": "user", "content": emoji_prompt}
-                ],
-                "temperature": 0.3,
-                "max_tokens": 50
-            },
-            timeout=30
-        )
-        
-        if response.status_code == 200:
-            emoji = response.json()["choices"][0]["message"]["content"].strip()
-            if emoji and len(emoji) <= 2:
-                logger.info(f"✅ ИИ определил смайлик: {emoji}")
-                return emoji
-        
-        return "📰"
-        
-    except Exception as e:
-        logger.error(f"❌ Ошибка определения смайлика: {e}")
-        return "📰"
+        if DEEPSEEK_API_KEY:
+            choices = '\n'.join(f'{key}: {info[1]}' for key, info in EMOJI_TOPICS.items())
+            prompt = ("Выбери ровно один идентификатор темы из списка. Определяй главный факт из заголовка "
+                      "и текста, не фоновое упоминание. Например, ДТП на автобусе — crash, "
+                      "концерт в музее — concert, изменение движения метро — metro, "
+                      "розыгрыш смартфона — gift, изменения цен в магазинах — money. "
+                      "Если сюжет неясный, выбери general. Ответь только идентификатором без эмодзи.\n"
+                      + choices)
+            response = requests.post(DEEPSEEK_API_URL,
+                headers={'Authorization': f'Bearer {DEEPSEEK_API_KEY}', 'Content-Type': 'application/json'},
+                json={'model':'deepseek-chat', 'messages':[
+                    {'role':'system','content':prompt},
+                    {'role':'user','content':f'Заголовок: {headline}\n\nТекст новости: {body[:3500]}'}
+                ],'temperature':0.0,'max_tokens':32}, timeout=20)
+            if response.status_code == 200:
+                raw = response.json()['choices'][0]['message']['content']
+                category = str(raw).strip().strip('`"\'').casefold()
+                if category in EMOJI_TOPICS:
+                    chosen = EMOJI_TOPICS[category][0]
+                    logger.info('TELEGRAM EMOJI: DeepSeek тема=%s, эмодзи=%s', category, chosen)
+                    return chosen
+            logger.warning('TELEGRAM EMOJI: классификация не подтверждена, резервный подбор')
+    except Exception as exc:
+        logger.warning('TELEGRAM EMOJI: ошибка классификации (%s)', type(exc).__name__)
+    category = emoji_topic_fallback(headline, body)
+    chosen = EMOJI_TOPICS[category][0]
+    logger.info('TELEGRAM EMOJI: резервная тема=%s, эмодзи=%s', category, chosen)
+    return chosen
 
 # ============ ВСПОМОГАТЕЛЬНЫЕ ФУНКЦИИ ============
 
@@ -1450,7 +1446,7 @@ def send_text_only_to_telegram(text):
         logger.error(f"❌ Ошибка отправки текста: {e}")
         return False
 
-def publish_to_telegram_channel(title, content, post_link, media_file_id=None, video_file_id=None, gallery_file_ids=None):
+def publish_to_telegram_channel(title, content, post_link, media_file_id=None, video_file_id=None, gallery_file_ids=None, emoji_override=None):
     """Публикует пост в Telegram канал с сокращением текста до 500 символов и гиперссылкой в первом предложении"""
     try:
         logger.info(f"📢 Начинаю публикацию в Telegram канал...")
@@ -1464,7 +1460,7 @@ def publish_to_telegram_channel(title, content, post_link, media_file_id=None, v
         
         title = clean_title(title)
         
-        emoji = get_emoji_for_text(title + " " + content)
+        emoji = emoji_override or get_emoji_for_text(content, title=title)
         logger.info(f"🎯 Выбран смайлик: {emoji}")
         
         # Получаем сокращенный текст до 500 символов с абзацами
@@ -1545,7 +1541,7 @@ def publish_to_telegram_channel(title, content, post_link, media_file_id=None, v
         logger.error(f"❌ Ошибка публикации в Telegram канал: {e}")
         try:
             title = clean_title(title)
-            emoji = get_emoji_for_text(title + " " + content)
+            emoji = emoji_override or get_emoji_for_text(content, title=title)
             shortened_content = shorten_text_for_telegram(content)
             content_with_link = insert_link_in_first_sentence(shortened_content, post_link)
             telegram_text = f"{emoji} <b>{title}</b>\n\n{content_with_link}"
@@ -1560,7 +1556,7 @@ def preview_telegram_post(title, content, post_link, chat_id, post_key, media_fi
         
         title = clean_title(title)
         
-        emoji = get_emoji_for_text(title + " " + content)
+        emoji = get_emoji_for_text(content, title=title)
         logger.info(f"🎯 Выбран смайлик: {emoji}")
         
         shortened_content = shorten_text_for_telegram(content)
@@ -1697,7 +1693,7 @@ def rewrite_telegram_text(post_key, chat_id, message_id):
             telegram_preview[post_key]['rewritten_content'] = new_content
             
             title = clean_title(title)
-            emoji = post_data.get('emoji', get_emoji_for_text(title + " " + content))
+            emoji = post_data.get('emoji') or get_emoji_for_text(content, title=title)
             media_type = "🎬 Видео" if post_data.get('video_file_id') else "📸 Фото" if post_data.get('media_file_id') else "📝 Текст"
             
             content_with_link = insert_link_in_first_sentence(new_content, post_link)
@@ -1751,7 +1747,8 @@ def confirm_telegram_publish(post_key):
             post_link=post_data['post_link'],
             media_file_id=post_data.get('media_file_id'),
             video_file_id=post_data.get('video_file_id'),
-            gallery_file_ids=post_data.get('gallery_file_ids', [])
+            gallery_file_ids=post_data.get('gallery_file_ids', []),
+            emoji_override=post_data.get('emoji')
         )
         
         if post_key in telegram_preview:
@@ -1953,6 +1950,7 @@ AUTO_NEWS_WORKER_STARTED = False
 AUTO_NEWS_IMPORT_MODE = set()
 AUTO_NEWS_REWRITE_LOCK = threading.Lock()
 AUTO_NEWS_TEST_LOCK = threading.Lock()
+AUTO_NEWS_DIAG_LOCK = threading.Lock()
 AUTO_NEWS_REWRITE_MAX_SIMILARITY = 0.88
 
 # Явные URL, Telegram URL/text_link, домены без протокола, в том числе кириллица.
@@ -1996,6 +1994,12 @@ def auto_news_db():
                     post_key TEXT PRIMARY KEY, source_hash TEXT NOT NULL,
                     title TEXT NOT NULL, content TEXT NOT NULL,
                     similarity REAL NOT NULL)''')
+    conn.execute('''CREATE TABLE IF NOT EXISTS auto_news_tg_delivery (
+                    post_key TEXT PRIMARY KEY, slug TEXT UNIQUE NOT NULL,
+                    source_channel TEXT NOT NULL, destination TEXT NOT NULL,
+                    title TEXT NOT NULL, content TEXT NOT NULL, photos TEXT NOT NULL,
+                    wp_link TEXT, status TEXT NOT NULL, message_ids TEXT, error TEXT,
+                    created_at REAL NOT NULL)''')
     conn.commit()
     return conn
 
@@ -2009,13 +2013,17 @@ def auto_news_enabled(conn=None):
 
 
 def auto_news_set_enabled(enabled):
-    with closing(auto_news_db()) as db, db:
+    with AUTO_NEWS_LOCK, closing(auto_news_db()) as db, db:
+        db.execute('BEGIN IMMEDIATE')
         db.execute('INSERT OR REPLACE INTO auto_news_settings(name,value) VALUES (?,?)',
                    ('enabled', '1' if enabled else '0'))
         if not enabled:
             # Выключение не отменяет уже начатый запрос WP, но останавливает ожидающие.
-            db.execute("UPDATE auto_news_posts SET status='ready', auto_requested=0 WHERE status='queued_auto'")
-            db.execute("UPDATE auto_news_posts SET auto_requested=0 WHERE status='collecting'")
+            db.execute("UPDATE auto_news_posts SET status='ready', auto_requested=0 WHERE channel=? AND status='queued_auto'",
+                       (SOURCE_CHANNEL_ID,))
+            db.execute("UPDATE auto_news_posts SET auto_requested=0 WHERE channel=? AND status='collecting'",
+                       (SOURCE_CHANNEL_ID,))
+    logger.info("AUTONEWS MODE: %s, канал=%s", "ON" if enabled else "OFF", SOURCE_CHANNEL_ID)
 
 
 def auto_news_is_video(message):
@@ -2059,12 +2067,13 @@ def auto_news_evaluate(parts):
     text = '\n\n'.join(texts).strip()
     if any(p['video'] for p in parts):
         return None, 'есть видео'
-    if AUTO_NEWS_EXCLUDED_RE.search(text):
-        return None, 'запрещённое слово или фраза'
+    excluded = AUTO_NEWS_EXCLUDED_RE.search(text)
+    if excluded:
+        return None, 'запрещённое слово/фраза: ' + ' '.join(excluded.group(0).split())
     if any(p['link'] for p in parts) or AUTO_NEWS_LINK_RE.search(text):
         return None, 'есть ссылка'
     if len(text) < 300:
-        return None, 'текст короче 300 символов'
+        return None, f'текст короче 300 символов ({len(text)})'
     photos = [p['photo'] for p in parts if p['photo']][:3]
     return {'text': text, 'photos': photos}, None
 
@@ -2079,10 +2088,14 @@ def auto_news_ingest(message, original_id, imported=False):
     delay = AUTO_NEWS_ALBUM_DELAY if group else AUTO_NEWS_SINGLE_DELAY
     with AUTO_NEWS_LOCK, closing(auto_news_db()) as db, db:
         db.execute('BEGIN IMMEDIATE')
+        if not imported:
+            db.execute('INSERT OR REPLACE INTO auto_news_settings(name,value) VALUES (?,?)',
+                       ('last_live:' + channel, json.dumps({'id': original_id, 'received_at': now})))
         existing = db.execute('SELECT post_key FROM auto_news_messages WHERE channel=? AND message_id=?',
                               (channel, original_id)).fetchone()
         if existing:
             # Сохраняем соответствие групп при пересылке: ID альбома меняется при forward.
+            logger.info('AUTONEWS INGRESS: id=%s уже сохранён, повтор пропущен', original_id)
             if group:
                 db.execute('INSERT OR IGNORE INTO auto_news_groups VALUES (?,?,?)',
                            (channel, group_key, existing['post_key']))
@@ -2113,6 +2126,10 @@ def auto_news_ingest(message, original_id, imported=False):
                         original_id, now + delay, 'collecting', auto_requested))
         db.execute('INSERT OR IGNORE INTO auto_news_groups VALUES (?,?,?)', (channel, group_key, key))
         db.execute('INSERT INTO auto_news_messages VALUES (?,?,?)', (channel, original_id, key))
+        logger.info('AUTONEWS INGRESS: id=%s, источник=%s, режим=%s, текст=%s символов, фото=%s, видео=%s, ссылка=%s',
+                    original_id, 'import' if imported else 'channel_post',
+                    'ON' if auto_news_enabled(db) else 'OFF', len(part['text']),
+                    bool(part['photo']), part['video'], part['link'])
     return True
 
 
@@ -2123,6 +2140,9 @@ def auto_news_settle(db):
         status = 'skipped' if reason else ('queued_auto' if row['auto_requested'] and auto_news_enabled(db) else 'ready')
         db.execute('UPDATE auto_news_posts SET status=?, error=? WHERE post_key=?',
                    (status, reason, row['post_key']))
+        logger.info('AUTONEWS FILTER: id=%s, статус=%s, причина=%s, авто запрошено=%s',
+                    row['newest_id'], status, reason or ('подходит, ожидает ручного размещения' if status == 'ready' else 'подходит'),
+                    row['auto_requested'])
 
 
 def auto_news_notify(text, keyboard=None):
@@ -2236,9 +2256,118 @@ def auto_news_prepare(row, data):
         raise RuntimeError(reason)
 
 
+def auto_news_tg_caption(title, content, link):
+    title = clean_title(html.unescape(title))
+    body = shorten_text_for_telegram(html.unescape(content)) or ''
+    body = clean_html_for_telegram(body)
+    if not body.strip():
+        raise RuntimeError('не удалось сформировать текст для Telegram')
+    emoji = get_emoji_for_text(content, title=title)
+    # Preserve the established format: bold headline, one contextual emoji, article link
+    # in the first sentence. Escape only text fragments so arbitrary symbols cannot break HTML.
+    safe_link = html.escape(link, quote=True)
+    if not re.match(r'^https?://', link, flags=re.I):
+        raise RuntimeError('WordPress не вернул корректную ссылку')
+    match = re.search(r'\b[А-Яа-яЁёA-Za-z]{4,}\b', body)
+    if match:
+        body_html = (html.escape(body[:match.start()], quote=False) + f'<a href="{safe_link}">' +
+                     html.escape(match.group(0), quote=False) + '</a>' +
+                     html.escape(body[match.end():], quote=False))
+    else:
+        body_html = html.escape(body, quote=False) + f'\n\n<a href="{safe_link}">Подробнее</a>'
+    # Telegram captions allow 1024 UTF-16 units; use paragraph/sentence-limited text rather than
+    # blindly clipping the HTML. Existing shortener normally produces at most 500 chars.
+    if len((title + body).encode('utf-16-le')) // 2 > 900:
+        raise RuntimeError('текст Telegram превышает безопасную длину')
+    return f'{emoji} <b>{html.escape(title, quote=False)}</b>\n\n{body_html}'
+
+
+def auto_news_tg_intent(row, slug, title, content, photos):
+    # Записываем намерение до WordPress POST, чтобы восстановить отправку после перезапуска.
+    # Уже существующий slug без этого намерения не означает новую статью: старое не репостим.
+    with closing(auto_news_db()) as db, db:
+        db.execute("""INSERT OR IGNORE INTO auto_news_tg_delivery
+                      (post_key,slug,source_channel,destination,title,content,photos,status,created_at)
+                      VALUES (?,?,?,?,?,?,?,'waiting_site',?)""",
+                   (row['post_key'], slug, row['channel'], str(CHANNEL_ID or '').strip(),
+                    title, content, json.dumps(photos[:3]), time.time()))
+        db.execute("""UPDATE auto_news_tg_delivery SET title=?,content=?,photos=?,destination=?
+                      WHERE post_key=? AND slug=? AND status='waiting_site'""",
+                   (title,content,json.dumps(photos[:3]),str(CHANNEL_ID or '').strip(),row['post_key'],slug))
+
+
+def auto_news_tg_finish(key, status, error=None, ids=None):
+    with closing(auto_news_db()) as db, db:
+        db.execute('UPDATE auto_news_tg_delivery SET status=?,error=?,message_ids=? WHERE post_key=?',
+                   (status, error, json.dumps(ids) if ids is not None else None, key))
+
+
+def auto_news_tg_deliver(job):
+    key = job['post_key']
+    started = False
+    try:
+        target = job['destination']
+        if not target:
+            raise RuntimeError('не задан CHANNEL_ID')
+        if target != str(CHANNEL_ID or '').strip():
+            raise RuntimeError('CHANNEL_ID изменился: проверьте канал и повторите отправку вручную')
+        link = job['wp_link']
+        if not link:
+            raise RuntimeError('сайт не подтвердил ссылку на публикацию')
+        caption = auto_news_tg_caption(job['title'], job['content'], link)
+        photos = json.loads(job['photos'])[:3]
+        if len(photos) > 1:
+            media = [{'type':'photo','media':p} for p in photos]
+            media[0].update(caption=caption, parse_mode='HTML')
+            method, payload = 'sendMediaGroup', {'chat_id': target, 'media': media}
+        elif photos:
+            method, payload = 'sendPhoto', {'chat_id':target,'photo':photos[0],
+                                            'caption':caption,'parse_mode':'HTML'}
+        else:
+            method, payload = 'sendMessage', {'chat_id':target,'text':caption,'parse_mode':'HTML'}
+        # Состояние отправки фиксируется ДО сетевого запроса. При неизвестном результате
+        # не выполняем повтор автоматически, чтобы не создать дубликат в канале.
+        with closing(auto_news_db()) as db, db:
+            changed = db.execute("UPDATE auto_news_tg_delivery SET status='sending' WHERE post_key=? AND status='preparing'",
+                                 (key,)).rowcount
+        if changed != 1:
+            return
+        started = True
+        logger.info('AUTONEWS TELEGRAM: отправка %s в %s, post=%s', method, target, key)
+        response = requests.post(f'{TG_API_URL}/{method}', json=payload, timeout=60)
+        result = response.json()
+        if response.status_code == 200 and result.get('ok') is True:
+            items = result.get('result')
+            items = items if isinstance(items, list) else [items]
+            ids = [item['message_id'] for item in items if isinstance(item, dict) and item.get('message_id')]
+            if not ids:
+                raise RuntimeError('Telegram не вернул ID сообщения')
+            auto_news_tg_finish(key, 'sent', ids=ids)
+            logger.info('AUTONEWS TELEGRAM: опубликовано, post=%s, ids=%s', key, ids)
+            auto_news_notify('✅ Пост опубликован в Telegram-канале.\n' + link)
+            return
+        # Telegram явно отклонил запрос (4xx): отправка не состоялась, можно повторить.
+        if 400 <= response.status_code < 500 and result.get('ok') is False:
+            started = False
+            raise RuntimeError(f'Telegram отказал в отправке (HTTP {response.status_code})')
+        raise RuntimeError(f'неопределённый ответ Telegram (HTTP {response.status_code})')
+    except Exception as exc:
+        reason = str(exc) if isinstance(exc, RuntimeError) else 'ошибка связи или обработки Telegram'
+        status = 'uncertain' if started else 'failed'
+        auto_news_tg_finish(key, status, reason)
+        logger.warning('AUTONEWS TELEGRAM: %s, post=%s, причина=%s', status, key, reason)
+        if started:
+            auto_news_notify('⚠️ Статья на сайте опубликована, но результат отправки в Telegram неизвестен. '
+                             'Проверьте канал: бот не повторяет отправку автоматически, чтобы избежать дублей.\n' + (job['wp_link'] or ''))
+        else:
+            auto_news_notify('⚠️ Статья на сайте опубликована, но Telegram-пост не отправлен.\n' + reason + '\n' + (job['wp_link'] or ''),
+                             {'inline_keyboard': [[{'text':'🔁 Повторить отправку в Telegram','callback_data':'an_tgretry|' + key}]]})
+
+
 def auto_news_publish(row):
-    """Один фоновый поток. Никаких повторных публикаций в Telegram."""
+    """Публикация статьи; после подтверждения сайта ставится в очередь пост в Telegram."""
     key = row['post_key']
+    logger.info('AUTONEWS PUBLISH: начало, id=%s, статус=%s', row['newest_id'], row['status'])
     try:
         parts = json.loads(row['parts'])
         data, reason = auto_news_evaluate(parts)
@@ -2252,6 +2381,7 @@ def auto_news_publish(row):
             link = existing.get('link') or ''
         else:
             title, content = auto_news_prepare(row, data)
+            raw_title, raw_content = title, content
             # Не даём сгенерированному тексту превратиться в HTML или WP shortcode.
             content = html.escape(content, quote=False).replace('[', '&#91;').replace(']', '&#93;')
             title = html.escape(title, quote=False)
@@ -2271,6 +2401,7 @@ def auto_news_publish(row):
                             db.execute("UPDATE auto_news_posts SET status='skipped',error=? WHERE post_key=?", (why,key))
                         return
                     raise RuntimeError('поступили дополнительные части альбома; проверьте новость в тестовом меню')
+            auto_news_tg_intent(row, slug, raw_title, raw_content, data['photos'])
             success, link, wp_id = create_wp_post(
                 title, content, 'news', category_slug=None,
                 media_id=media_ids[0] if media_ids else None, publish=True,
@@ -2283,7 +2414,11 @@ def auto_news_publish(row):
                 link = existing.get('link') or ''
         with closing(auto_news_db()) as db, db:
             db.execute("UPDATE auto_news_posts SET status='published',wp_link=?,error=NULL WHERE post_key=?", (link,key))
-        auto_news_notify('✅ Новость опубликована на сайте (раздел «Новости»).\n' + (link or ''))
+            queued = db.execute("""UPDATE auto_news_tg_delivery SET status='pending',wp_link=?,error=NULL
+                                   WHERE slug=? AND status='waiting_site'""", (link,slug)).rowcount
+        logger.info('AUTONEWS PUBLISH: успешно, id=%s, Telegram queued=%s', row['newest_id'], bool(queued))
+        auto_news_notify('✅ Новость опубликована на сайте (раздел «Новости»).\n' + (link or '') +
+                         ('\nГотовлю публикацию в Telegram.' if queued else ''))
     except Exception as exc:
         # Не выводим в Telegram сырые исключения HTTP (они могут содержать credentials).
         error = str(exc) if isinstance(exc, RuntimeError) else 'ошибка обработки или связи с API'
@@ -2298,17 +2433,35 @@ def auto_news_publish(row):
 def auto_news_worker():
     while True:
         job = None
+        tg_job = None
         try:
             if auto_news_configured():
                 with AUTO_NEWS_LOCK, closing(auto_news_db()) as db, db:
                     db.execute('BEGIN IMMEDIATE')
                     auto_news_settle(db)
-                    job = db.execute("""SELECT * FROM auto_news_posts WHERE channel=?
-                                     AND status IN ('queued_auto','queued_manual')
-                                     ORDER BY CASE status WHEN 'queued_manual' THEN 0 ELSE 1 END, newest_id
-                                     LIMIT 1""", (SOURCE_CHANNEL_ID,)).fetchone()
-                    if job:
-                        db.execute("UPDATE auto_news_posts SET status='publishing' WHERE post_key=?", (job['post_key'],))
+                    enabled = auto_news_enabled(db)
+                    # Не публикуем автоматически, если режим был отключён после постановки в очередь.
+                    if not enabled:
+                        db.execute("UPDATE auto_news_posts SET status='ready',auto_requested=0 WHERE channel=? AND status='queued_auto'",
+                                   (SOURCE_CHANNEL_ID,))
+                    tg_job = db.execute("""SELECT * FROM auto_news_tg_delivery
+                                        WHERE source_channel=? AND status='pending'
+                                        ORDER BY created_at LIMIT 1""", (SOURCE_CHANNEL_ID,)).fetchone()
+                    if tg_job:
+                        db.execute("UPDATE auto_news_tg_delivery SET status='preparing' WHERE post_key=?",
+                                   (tg_job['post_key'],))
+                    else:
+                        job = db.execute("""SELECT * FROM auto_news_posts WHERE channel=?
+                                         AND (status='queued_manual' OR (status='queued_auto' AND ?=1))
+                                         ORDER BY CASE status WHEN 'queued_manual' THEN 0 ELSE 1 END, newest_id
+                                         LIMIT 1""", (SOURCE_CHANNEL_ID, int(enabled))).fetchone()
+                        if job:
+                            db.execute("UPDATE auto_news_posts SET status='publishing' WHERE post_key=?", (job['post_key'],))
+                            logger.info('AUTONEWS QUEUE: id=%s выбран для %s публикации', job['newest_id'],
+                                        'автоматической' if job['status'] == 'queued_auto' else 'ручной')
+                if tg_job:
+                    auto_news_tg_deliver(tg_job)
+                    continue
                 if job:
                     auto_news_publish(job)
                     continue
@@ -2323,12 +2476,142 @@ def auto_news_start_worker():
         if AUTO_NEWS_WORKER_STARTED or not auto_news_configured():
             return
         with closing(auto_news_db()) as db, db:
-            # После остановки процесса незавершённые операции требуют проверки/повтора.
+            # Незавершённые автооперации можно безопасно повторить: WP проверяется по стабильному slug.
+            if auto_news_enabled(db):
+                db.execute("""UPDATE auto_news_posts SET status='queued_auto',error=NULL
+                              WHERE status='publishing' AND auto_requested=1 AND channel=?""", (SOURCE_CHANNEL_ID,))
             db.execute("""UPDATE auto_news_posts SET status='failed',
                           error='процесс был перезапущен во время публикации'
                           WHERE status='publishing' AND channel=?""", (SOURCE_CHANNEL_ID,))
+            # Подготовку можно повторить; отправку с потерянным ответом — только после проверки канала.
+            db.execute("UPDATE auto_news_tg_delivery SET status='pending' WHERE source_channel=? AND status='preparing'",
+                       (SOURCE_CHANNEL_ID,))
+            db.execute("UPDATE auto_news_tg_delivery SET status='uncertain',error='перезапуск во время отправки' WHERE source_channel=? AND status='sending'",
+                       (SOURCE_CHANNEL_ID,))
+            enabled = auto_news_enabled(db)
         threading.Thread(target=auto_news_worker, daemon=True, name='auto-news-worker').start()
         AUTO_NEWS_WORKER_STARTED = True
+        logger.info('AUTONEWS WORKER: запущен, режим=%s, источник=%s', 'ON' if enabled else 'OFF', SOURCE_CHANNEL_ID)
+
+
+AUTO_NEWS_STATUS_NAMES = {
+    'collecting': 'собирается альбом / ожидает проверки',
+    'skipped': 'пропущен по фильтрам',
+    'ready': 'ожидает ручной публикации',
+    'queued_auto': 'в очереди автопубликации',
+    'queued_manual': 'в очереди ручной публикации',
+    'publishing': 'публикуется',
+    'published': 'опубликован',
+    'failed': 'ошибка обработки'
+}
+
+
+def auto_news_status_report(chat_id):
+    try:
+        with AUTO_NEWS_LOCK, closing(auto_news_db()) as db, db:
+            auto_news_settle(db)
+            enabled = auto_news_enabled(db)
+            counts = {r['status']:r['n'] for r in db.execute(
+                'SELECT status, COUNT(*) AS n FROM auto_news_posts WHERE channel=? GROUP BY status',
+                (SOURCE_CHANNEL_ID,))}
+            delivery_counts = {r['status']:r['n'] for r in db.execute(
+                'SELECT status, COUNT(*) AS n FROM auto_news_tg_delivery WHERE source_channel=? GROUP BY status',
+                (SOURCE_CHANNEL_ID,))}
+            row = db.execute('SELECT value FROM auto_news_settings WHERE name=?',
+                             ('last_live:' + SOURCE_CHANNEL_ID,)).fetchone()
+            last = json.loads(row['value']) if row else None
+            latest = None
+            if last:
+                latest = db.execute("""SELECT p.status,p.error,p.wp_link
+                                      FROM auto_news_messages m JOIN auto_news_posts p ON p.post_key=m.post_key
+                                      WHERE m.channel=? AND m.message_id=?""", (SOURCE_CHANNEL_ID,last['id'])).fetchone()
+            recent = db.execute("""SELECT newest_id,status,error FROM auto_news_posts
+                                  WHERE channel=? ORDER BY newest_id DESC LIMIT 5""", (SOURCE_CHANNEL_ID,)).fetchall()
+        lines = ['🔧 Диагностика автоновостей',
+                 f'Автопубликация: {"ВКЛЮЧЕНА" if enabled else "ВЫКЛЮЧЕНА"}',
+                 f'Канал-источник: {SOURCE_CHANNEL_ID}',
+                 f'Фоновый обработчик: {"запущен" if AUTO_NEWS_WORKER_STARTED else "не запущен"}',
+                 f'DeepSeek: {"ключ задан" if DEEPSEEK_API_KEY else "ключ не задан"}']
+        try:
+            me = requests.get(f'{TG_API_URL}/getMe', timeout=8).json()
+            bot_id = me.get('result', {}).get('id') if me.get('ok') else None
+            if bot_id:
+                member = requests.get(f'{TG_API_URL}/getChatMember',
+                                      params={'chat_id': SOURCE_CHANNEL_ID, 'user_id': bot_id}, timeout=8).json()
+                if member.get('ok'):
+                    status = member.get('result', {}).get('status')
+                    lines.append('Доступ к каналу: ' + ('✅ администратор' if status in ('creator','administrator') else f'⚠️ статус {status}'))
+                else:
+                    lines.append('Доступ к каналу: ⚠️ не подтверждён; проверьте ID и права бота.')
+            else:
+                lines.append('Telegram: не удалось подтвердить данные бота.')
+            info = requests.get(f'{TG_API_URL}/getWebhookInfo', timeout=8).json()
+            if info.get('ok'):
+                webhook_info = info.get('result') or {}
+                allowed = webhook_info.get('allowed_updates') or []
+                actual_url = webhook_info.get('url') or ''
+                expected = (os.getenv('RENDER_EXTERNAL_URL') or '').rstrip('/') + '/webhook'
+                lines.append('Вебхук: ' + ('✅ принимает channel_post' if actual_url and 'channel_post' in allowed
+                                           else '⚠️ приём channel_post не подтверждён'))
+                if actual_url and expected != '/webhook' and actual_url != expected:
+                    lines.append('⚠️ Telegram направляет обновления на другой URL.')
+                lines.append(f"Обновлений ожидает Telegram: {webhook_info.get('pending_update_count', 0)}")
+            else:
+                lines.append('Вебхук: не удалось проверить.')
+        except Exception as exc:
+            logger.warning('AUTONEWS DIAG: Telegram API (%s)', type(exc).__name__)
+            lines.append('⚠️ Проверка Telegram API не завершилась.')
+        lines.append('')
+        if last:
+            lines.append(f"Последний полученный новый пост: №{last['id']}")
+            if latest:
+                lines.append('Статус: ' + AUTO_NEWS_STATUS_NAMES.get(latest['status'], latest['status']))
+                if latest['error']:
+                    lines.append('Причина: ' + latest['error'])
+                if latest['wp_link']:
+                    lines.append(latest['wp_link'])
+        else:
+            lines.append('После обновления ещё не получено новых постов из канала. Импорт в тестовый режим не считается.')
+        lines.extend(['', f"В очереди авто: {counts.get('queued_auto', 0)}",
+                      f"В очереди вручную: {counts.get('queued_manual', 0)}",
+                      f"Ожидают ручного размещения: {counts.get('ready', 0)}",
+                      f"Опубликовано: {counts.get('published', 0)}",
+                      f"Пропущено по фильтрам: {counts.get('skipped', 0)}",
+                      f"Ошибки: {counts.get('failed', 0)}"])
+        lines.extend(['', f'Канал назначения: {CHANNEL_ID or "не задан"}',
+                      f"Telegram отправлено: {delivery_counts.get('sent',0)}",
+                      f"Telegram в очереди: {sum(delivery_counts.get(k,0) for k in ('pending','preparing','sending'))}",
+                      f"Telegram ошибки: {delivery_counts.get('failed',0)}",
+                      f"Telegram результат неизвестен: {delivery_counts.get('uncertain',0)}"])
+        if recent:
+            lines.append('\nПоследние сохранённые посты:')
+            for item in recent:
+                lines.append(f"№{item['newest_id']} — {AUTO_NEWS_STATUS_NAMES.get(item['status'], item['status'])}"
+                             + (f" ({item['error']})" if item['error'] else ''))
+        lines.append('\nАвтоматически публикуются только новые посты, полученные после включения режима. Старые можно разместить вручную.')
+        tg_send_message(chat_id, '\n'.join(lines),
+                        {'inline_keyboard': [[{'text': '🔄 Обновить диагностику', 'callback_data': 'an_diag'}],
+                                             [{'text': '◀️ Меню', 'callback_data': 'an_menu'}]]})
+    except Exception as exc:
+        logger.error('AUTONEWS DIAG: ошибка (%s)', type(exc).__name__)
+        auto_news_notify('⚠️ Диагностика не завершилась. Подробности в Render Logs.')
+    finally:
+        AUTO_NEWS_DIAG_LOCK.release()
+
+
+def auto_news_diagnostics(chat_id):
+    if not auto_news_configured():
+        auto_news_menu(chat_id)
+        return
+    if not AUTO_NEWS_DIAG_LOCK.acquire(blocking=False):
+        tg_send_message(chat_id, '⏳ Диагностика уже запущена.')
+        return
+    try:
+        tg_send_message(chat_id, '🔎 Проверяю настройки, права бота и последние полученные посты…')
+        threading.Thread(target=auto_news_status_report, args=(chat_id,), daemon=True, name='auto-news-diag').start()
+    except Exception:
+        AUTO_NEWS_DIAG_LOCK.release()
+        raise
 
 
 def auto_news_menu(chat_id):
@@ -2340,16 +2623,20 @@ def auto_news_menu(chat_id):
     keyboard = {'inline_keyboard': [
         [{'text': '🧪 Последние 5 постов', 'callback_data': 'an_test'}],
         [{'text': '📥 Импорт старых постов', 'callback_data': 'an_import'}],
+        [{'text': '🔧 Диагностика', 'callback_data': 'an_diag'}],
         [{'text': '⏸ Выключить автоматическую публикацию' if enabled else '▶️ Включить автоматическую публикацию',
           'callback_data': 'an_off' if enabled else 'an_on'}]
     ]}
+    description = ('Новые подходящие посты будут публиковаться на сайте, а затем в Telegram-канале.' if enabled else
+                   'Пока режим выключен, посты только сохраняются. Нажмите «Включить автоматическую публикацию», '
+                   'чтобы новые посты сразу выходили на сайте.')
     result = tg_send_message(chat_id, '📰 Автоновости\n\n'
                     f'Автопубликация: {"включена" if enabled else "выключена"}\n'
-                    f'Канал: {SOURCE_CHANNEL_ID}\n'
-                    'Раздел сайта: Новости\n\n'
-                    'Тест показывает подходящие новости из сохранённых постов, без автоматической публикации.',
+                    f'Канал-источник: {SOURCE_CHANNEL_ID}\n'
+                    f'Канал для готовых постов: {CHANNEL_ID or "не задан"}\n'
+                    'Раздел сайта: Новости\n\n' + description,
                     keyboard)
-    logger.info('AUTONEWS MENU: Telegram HTTP %s', result.status_code)
+    logger.info('AUTONEWS MENU: режим=%s, Telegram HTTP %s', 'ON' if enabled else 'OFF', result.status_code)
 
 
 def auto_news_send_long_preview(chat_id, text, keyboard=None):
@@ -2463,7 +2750,7 @@ def auto_news_original_id(message):
     return None
 
 
-AUTO_NEWS_COMMANDS = {'/start', '/autonews', '/news_test', '/news_import', '/news_stop'}
+AUTO_NEWS_COMMANDS = {'/start', '/autonews', '/news_test', '/news_import', '/news_stop', '/news_status'}
 
 
 def auto_news_command(message):
@@ -2491,6 +2778,9 @@ def auto_news_handle_private(message):
             if command == '/news_import':
                 auto_news_start_worker()
                 auto_news_begin_import(chat_id)
+            elif command == '/news_status':
+                auto_news_start_worker()
+                auto_news_diagnostics(chat_id)
             elif command == '/news_test':
                 auto_news_start_worker()
                 AUTO_NEWS_IMPORT_MODE.discard(chat_id)
@@ -2545,10 +2835,30 @@ def auto_news_callback(action, parts, chat_id):
     elif action == 'an_test':
         AUTO_NEWS_IMPORT_MODE.discard(chat_id)
         auto_news_test(chat_id)
+    elif action == 'an_diag':
+        auto_news_diagnostics(chat_id)
     elif action in ('an_on', 'an_off'):
         AUTO_NEWS_IMPORT_MODE.discard(chat_id)
         auto_news_set_enabled(action == 'an_on')
+        if action == 'an_on':
+            tg_send_message(chat_id, '✅ Автопубликация включена. Все новые подходящие посты из этого канала будут публиковаться на сайте, затем в Telegram. '
+                            'Старые сохранённые новости можно разместить вручную.')
         auto_news_menu(chat_id)
+    elif action == 'an_tgretry' and len(parts) == 2:
+        key = parts[1]
+        with AUTO_NEWS_LOCK, closing(auto_news_db()) as db, db:
+            db.execute('BEGIN IMMEDIATE')
+            delivery = db.execute("SELECT * FROM auto_news_tg_delivery WHERE post_key=? AND source_channel=?",
+                                  (key,SOURCE_CHANNEL_ID)).fetchone()
+            if delivery and delivery['status'] == 'failed' and CHANNEL_ID:
+                db.execute("UPDATE auto_news_tg_delivery SET status='pending',destination=?,error=NULL WHERE post_key=?",
+                           (str(CHANNEL_ID).strip(),key))
+                reply = '⏳ Повторю только отправку в Telegram. Статья на сайте не будет создана заново.'
+            elif delivery and delivery['status'] == 'uncertain':
+                reply = '⚠️ Результат прежней отправки неизвестен. Проверьте канал, чтобы не создать дубль.'
+            else:
+                reply = 'Публикация уже отправлена, в очереди или недоступна.'
+        tg_send_message(chat_id, reply)
     elif action == 'an_pub' and len(parts) == 2:
         key = parts[1]
         with AUTO_NEWS_LOCK, closing(auto_news_db()) as db, db:
@@ -2557,7 +2867,7 @@ def auto_news_callback(action, parts, chat_id):
                              (key, SOURCE_CHANNEL_ID)).fetchone()
             if row and row['status'] in ('ready', 'failed'):
                 db.execute("UPDATE auto_news_posts SET status='queued_manual',error=NULL WHERE post_key=?", (key,))
-                reply = '⏳ Новость в очереди. Бот разместит проверенный ИИ-текст на сайте.'
+                reply = '⏳ Новость в очереди. После публикации на сайте бот разместит пост в Telegram-канале.'
             elif row and row['status'] == 'published':
                 reply = '✅ Эта новость уже опубликована.\n' + (row['wp_link'] or '')
             elif row and row['status'] in ('queued_auto', 'queued_manual', 'publishing'):
@@ -2568,9 +2878,17 @@ def auto_news_callback(action, parts, chat_id):
 
 
 def auto_news_channel_update(message):
-    if auto_news_configured() and str((message.get('chat') or {}).get('id')) == SOURCE_CHANNEL_ID:
-        auto_news_ingest(message, int(message['message_id']))
-        auto_news_start_worker()
+    chat_id = str((message.get('chat') or {}).get('id'))
+    msg_id = message.get('message_id')
+    logger.info('AUTONEWS CHANNEL: channel_post канал=%s, id=%s', chat_id, msg_id)
+    if not auto_news_configured():
+        logger.warning('AUTONEWS CHANNEL: SOURCE_CHANNEL_ID не задан или неверен')
+        return
+    if chat_id != SOURCE_CHANNEL_ID:
+        logger.info('AUTONEWS CHANNEL: пост из другого канала (ожидается %s), пропущен', SOURCE_CHANNEL_ID)
+        return
+    auto_news_ingest(message, int(msg_id))
+    auto_news_start_worker()
 
 
 # ============ ОБРАБОТЧИК ОБНОВЛЕНИЙ ============
@@ -3224,7 +3542,7 @@ if __name__ == '__main__':
     webhook_url = f"{render_url}/webhook"
     
     logger.info("🚀 ЗАПУСК БОТА | VERSION: %s", BOT_VERSION)
-    logger.info("AUTONEWS: SOURCE_CHANNEL_ID %s", "configured" if auto_news_configured() else "missing or invalid")
+    logger.info("AUTONEWS: SOURCE_CHANNEL_ID %s; начальный режим из Environment=%s", SOURCE_CHANNEL_ID if auto_news_configured() else "missing or invalid", "ON" if AUTO_NEWS_DEFAULT else "OFF")
     logger.info(f"🔗 Вебхук: {webhook_url}")
     logger.info(f"📢 Канал: {CHANNEL_ID}")
     logger.info(f"👤 Админ ID: {ADMIN_ID}")
