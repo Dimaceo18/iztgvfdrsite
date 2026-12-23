@@ -2072,8 +2072,8 @@ def auto_news_evaluate(parts):
         return None, 'запрещённое слово/фраза: ' + ' '.join(excluded.group(0).split())
     if any(p['link'] for p in parts) or AUTO_NEWS_LINK_RE.search(text):
         return None, 'есть ссылка'
-    if len(text) < 300:
-        return None, f'текст короче 300 символов ({len(text)})'
+    if len(text) < 200:
+        return None, f'текст короче 200 символов ({len(text)})'
     photos = [p['photo'] for p in parts if p['photo']][:3]
     return {'text': text, 'photos': photos}, None
 
