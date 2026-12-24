@@ -17,6 +17,8 @@ import uuid
 import html
 import hashlib
 import hmac
+import unicodedata
+from urllib.parse import urlsplit
 from difflib import SequenceMatcher
 from contextlib import closing
 
@@ -24,7 +26,7 @@ load_dotenv()
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
-BOT_VERSION = 'AUTONEWS-2.4'
+BOT_VERSION = 'AUTONEWS-2.5'
 
 # Конфигурация
 TELEGRAM_TOKEN = os.getenv('TELEGRAM_TOKEN')
@@ -1081,7 +1083,7 @@ def process_text_with_deepseek(text, prompt_type='full', target_length=None):
         logger.error(f"Ошибка DeepSeek: {e}")
         return None
 
-def create_wp_post(title, content, post_type, category_slug=None, media_id=None, publish=False, video_url=None, is_video=False, gallery_ids=None, schedule_time=None, slug=None):
+def create_wp_post(title, content, post_type, category_slug=None, media_id=None, publish=False, video_url=None, is_video=False, gallery_ids=None, schedule_time=None, slug=None, source_marker=None):
     """Создание поста в WordPress с правильной установкой рубрики"""
     status = 'future' if schedule_time else ('publish' if publish else 'draft')
     
@@ -1098,6 +1100,10 @@ def create_wp_post(title, content, post_type, category_slug=None, media_id=None,
         # Разбиваем на абзацы даже без медиа
         final_content = format_content_for_wp(content)
     
+    # Невидимая служебная метка по хэшу источника; в адрес статьи не попадает.
+    if source_marker and re.fullmatch(r'fiderautonews[0-9a-f]{32}', source_marker):
+        final_content += f'<!-- {source_marker} -->'
+
     seo_title = title[:70]
     seo_description = generate_seo_description(title, content, post_type)
     
@@ -2000,6 +2006,10 @@ def auto_news_db():
                     title TEXT NOT NULL, content TEXT NOT NULL, photos TEXT NOT NULL,
                     wp_link TEXT, status TEXT NOT NULL, message_ids TEXT, error TEXT,
                     created_at REAL NOT NULL)''')
+    conn.execute('''CREATE TABLE IF NOT EXISTS auto_news_wp_refs (
+                    source_key TEXT PRIMARY KEY, wp_slug TEXT UNIQUE NOT NULL,
+                    title_norm TEXT NOT NULL, body_hash TEXT NOT NULL,
+                    wp_id INTEGER, wp_link TEXT)''')
     conn.commit()
     return conn
 
@@ -2072,8 +2082,8 @@ def auto_news_evaluate(parts):
         return None, 'запрещённое слово/фраза: ' + ' '.join(excluded.group(0).split())
     if any(p['link'] for p in parts) or AUTO_NEWS_LINK_RE.search(text):
         return None, 'есть ссылка'
-    if len(text) < 200:
-        return None, f'текст короче 200 символов ({len(text)})'
+    if len(text) < 300:
+        return None, f'текст короче 300 символов ({len(text)})'
     photos = [p['photo'] for p in parts if p['photo']][:3]
     return {'text': text, 'photos': photos}, None
 
@@ -2166,7 +2176,155 @@ def auto_news_find_wp(slug):
 
 
 def auto_news_slug(row, parts):
+    # Стабильный ID источника (для БД, старых статей и очереди Telegram).
+    # Это НЕ публичный адрес новой статьи.
     return f"tg-news-{row['channel'].lstrip('-')}-{min(p['id'] for p in parts)}"
+
+
+AUTO_NEWS_TRANSLIT = str.maketrans({
+    'а':'a','б':'b','в':'v','г':'g','д':'d','е':'e','ё':'yo','ж':'zh','з':'z',
+    'и':'i','й':'j','к':'k','л':'l','м':'m','н':'n','о':'o','п':'p','р':'r',
+    'с':'s','т':'t','у':'u','ф':'f','х':'h','ц':'ts','ч':'ch','ш':'sh','щ':'shch',
+    'ъ':'','ы':'y','ь':'','э':'e','ю':'yu','я':'ya',
+    'і':'i','ў':'u','є':'ye','ї':'yi','ґ':'g'
+})
+
+
+def auto_news_title_slug(title):
+    """ЧПУ из заголовка: латиница, нижний регистр, слова через дефис."""
+    title = html.unescape(str(title or '')).lower().translate(AUTO_NEWS_TRANSLIT)
+    title = ''.join(ch for ch in unicodedata.normalize('NFKD', title) if not unicodedata.combining(ch))
+    slug = re.sub(r'[^a-z0-9]+', '-', title).strip('-')
+    if len(slug) > 170:
+        cut = slug.rfind('-', 0, 171)
+        slug = slug[:cut if cut > 70 else 170].rstrip('-')
+    return slug or 'novost'
+
+
+def auto_news_wp_marker(source_key):
+    # Хэш не раскрывает ID входного канала, но позволяет найти статью даже
+    # если WordPress поменял slug или локальная SQLite-база была пересоздана.
+    return 'fiderautonews' + hashlib.sha256(source_key.encode()).hexdigest()[:32]
+
+
+def auto_news_wp_text(value):
+    if isinstance(value, dict):
+        value = value.get('raw') or value.get('rendered') or ''
+    value = str(value or '')
+    value = re.sub(r'\[(?:gallery|video)[^\]]*\]', ' ', value, flags=re.I)
+    value = html.unescape(re.sub(r'<[^>]+>', ' ', value))
+    return ' '.join(auto_news_rewrite_tokens(value))
+
+
+def auto_news_wp_body_hash(value):
+    return hashlib.sha256(auto_news_wp_text(value).encode()).hexdigest()
+
+
+def auto_news_find_wp_marker(source_key):
+    marker = auto_news_wp_marker(source_key)
+    try:
+        response = wp_session.get(f'{WP_API_URL}/news', auth=(WP_USERNAME, WP_PASSWORD),
+                                  params={'search': marker, 'context':'edit', 'status':'publish',
+                                          'per_page':10, '_fields':'id,slug,link,content'},
+                                  timeout=30)
+        if response.status_code != 200:
+            logger.warning('AUTONEWS SLUG: поиск по служебной метке недоступен (HTTP %s)', response.status_code)
+            return None
+        posts = response.json()
+        if not isinstance(posts, list):
+            return None
+        for post in posts:
+            c = post.get('content') or {}
+            text = (str(c.get('raw') or '') + str(c.get('rendered') or '')) if isinstance(c, dict) else str(c)
+            if marker in text:
+                return post
+    except Exception as exc:
+        logger.warning('AUTONEWS SLUG: поиск по метке не выполнен (%s)', type(exc).__name__)
+    return None
+
+
+def auto_news_wp_ref(source_key):
+    with closing(auto_news_db()) as db:
+        return db.execute('SELECT * FROM auto_news_wp_refs WHERE source_key=?', (source_key,)).fetchone()
+
+
+def auto_news_wp_matches(post, ref, source_key):
+    """Не принимаем чужую статью с совпавшим заголовком/slug за свою."""
+    if not post:
+        return False
+    c = post.get('content') or {}
+    raw = (str(c.get('raw') or '') + str(c.get('rendered') or '')) if isinstance(c, dict) else str(c)
+    if auto_news_wp_marker(source_key) in raw:
+        return True
+    # Резервный вариант для WordPress, который убирает HTML-комментарии.
+    return bool(ref and auto_news_wp_text(post.get('title')) == ref['title_norm']
+                and auto_news_wp_body_hash(c) == ref['body_hash'])
+
+
+def auto_news_existing_wp(source_key):
+    """Совместимость со старыми техническими URL и новое устойчивое обнаружение дублей."""
+    ref = auto_news_wp_ref(source_key)
+    if ref and ref['wp_id'] and ref['wp_link']:
+        return {'id':ref['wp_id'], 'link':ref['wp_link'], 'slug':ref['wp_slug']}
+    legacy = auto_news_find_wp(source_key)
+    if legacy:
+        return legacy
+    marked = auto_news_find_wp_marker(source_key)
+    if marked:
+        return marked
+    if ref:
+        post = auto_news_find_wp(ref['wp_slug'])
+        if auto_news_wp_matches(post, ref, source_key):
+            return post
+    return None
+
+
+def auto_news_reserve_wp_slug(source_key, title, content):
+    """Резервируем читаемый URL до WordPress POST; при совпадении — -2, -3 и т.д."""
+    base = auto_news_title_slug(title)
+    ref = auto_news_wp_ref(source_key)
+    title_norm = auto_news_wp_text(title)
+    body_hash = auto_news_wp_body_hash(content)
+    candidates = []
+    if ref:
+        candidates.append(ref['wp_slug'])
+    candidates.extend([base] + [f'{base}-{n}' for n in range(2, 101)])
+    for candidate in dict.fromkeys(candidates):
+        with closing(auto_news_db()) as db:
+            owner = db.execute('SELECT source_key FROM auto_news_wp_refs WHERE wp_slug=?', (candidate,)).fetchone()
+        if owner and owner['source_key'] != source_key:
+            continue
+        if auto_news_find_wp(candidate):
+            continue
+        try:
+            with closing(auto_news_db()) as db, db:
+                db.execute('''INSERT INTO auto_news_wp_refs(source_key,wp_slug,title_norm,body_hash)
+                              VALUES (?,?,?,?)
+                              ON CONFLICT(source_key) DO UPDATE SET
+                              wp_slug=excluded.wp_slug,title_norm=excluded.title_norm,body_hash=excluded.body_hash
+                              WHERE auto_news_wp_refs.wp_id IS NULL''',
+                           (source_key,candidate,title_norm,body_hash))
+            logger.info('AUTONEWS SLUG: %s', candidate)
+            return candidate
+        except sqlite3.IntegrityError:
+            continue
+    raise RuntimeError('не удалось подобрать свободный адрес статьи')
+
+
+def auto_news_record_wp_result(source_key, post_id, link):
+    if not post_id or not link:
+        return
+    with closing(auto_news_db()) as db, db:
+        ref = db.execute('SELECT wp_slug FROM auto_news_wp_refs WHERE source_key=?',(source_key,)).fetchone()
+        if not ref:
+            return  # Старые статьи не переименовываем и не меняем.
+        # WordPress иногда добавляет суффикс при одновременной публикации другим редактором.
+        actual_slug = urlsplit(link).path.rstrip('/').rsplit('/',1)[-1]
+        if re.fullmatch(r'[a-z0-9-]+', actual_slug or ''):
+            owner = db.execute('SELECT source_key FROM auto_news_wp_refs WHERE wp_slug=?',(actual_slug,)).fetchone()
+            if not owner or owner['source_key']==source_key:
+                db.execute('UPDATE auto_news_wp_refs SET wp_slug=? WHERE source_key=?',(actual_slug,source_key))
+        db.execute('UPDATE auto_news_wp_refs SET wp_id=?,wp_link=? WHERE source_key=?',(int(post_id),link,source_key))
 
 
 def auto_news_rewrite_tokens(text):
@@ -2375,13 +2533,15 @@ def auto_news_publish(row):
             with closing(auto_news_db()) as db, db:
                 db.execute("UPDATE auto_news_posts SET status='skipped',error=? WHERE post_key=?", (reason,key))
             return
-        slug = auto_news_slug(row, parts)
-        existing = auto_news_find_wp(slug)
+        source_key = auto_news_slug(row, parts)
+        existing = auto_news_existing_wp(source_key)
         if existing:
             link = existing.get('link') or ''
+            wp_id = existing.get('id')
         else:
             title, content = auto_news_prepare(row, data)
             raw_title, raw_content = title, content
+            public_slug = auto_news_reserve_wp_slug(source_key, raw_title, raw_content)
             # Не даём сгенерированному тексту превратиться в HTML или WP shortcode.
             content = html.escape(content, quote=False).replace('[', '&#91;').replace(']', '&#93;')
             title = html.escape(title, quote=False)
@@ -2401,21 +2561,24 @@ def auto_news_publish(row):
                             db.execute("UPDATE auto_news_posts SET status='skipped',error=? WHERE post_key=?", (why,key))
                         return
                     raise RuntimeError('поступили дополнительные части альбома; проверьте новость в тестовом меню')
-            auto_news_tg_intent(row, slug, raw_title, raw_content, data['photos'])
+            auto_news_tg_intent(row, source_key, raw_title, raw_content, data['photos'])
             success, link, wp_id = create_wp_post(
                 title, content, 'news', category_slug=None,
                 media_id=media_ids[0] if media_ids else None, publish=True,
-                gallery_ids=media_ids[1:], slug=slug)
+                gallery_ids=media_ids[1:], slug=public_slug,
+                source_marker=auto_news_wp_marker(source_key))
             if not success:
                 # Создание поста могло завершиться успешно, даже если ответ потерялся.
-                existing = auto_news_find_wp(slug)
+                existing = auto_news_existing_wp(source_key)
                 if not existing:
                     raise RuntimeError('WordPress не подтвердил публикацию')
                 link = existing.get('link') or ''
+                wp_id = existing.get('id')
+        auto_news_record_wp_result(source_key, wp_id, link)
         with closing(auto_news_db()) as db, db:
             db.execute("UPDATE auto_news_posts SET status='published',wp_link=?,error=NULL WHERE post_key=?", (link,key))
             queued = db.execute("""UPDATE auto_news_tg_delivery SET status='pending',wp_link=?,error=NULL
-                                   WHERE slug=? AND status='waiting_site'""", (link,slug)).rowcount
+                                   WHERE slug=? AND status='waiting_site'""", (link,source_key)).rowcount
         logger.info('AUTONEWS PUBLISH: успешно, id=%s, Telegram queued=%s', row['newest_id'], bool(queued))
         auto_news_notify('✅ Новость опубликована на сайте (раздел «Новости»).\n' + (link or '') +
                          ('\nГотовлю публикацию в Telegram.' if queued else ''))
